@@ -5,24 +5,39 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
+import { AppCheckService } from '../../firebase/app-check.service.js';
 
 @Injectable()
 export class AppCheckGuard implements CanActivate {
-  constructor(private reflector: Reflector) {}
+  private readonly isDev: boolean;
 
-  canActivate(context: ExecutionContext): boolean {
+  constructor(
+    private reflector: Reflector,
+    private appCheckService: AppCheckService,
+    private configService: ConfigService,
+  ) {
+    this.isDev = this.configService.get('NODE_ENV') !== 'production';
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
     if (isPublic) return true;
 
-    // TODO: Implement Firebase App Check verification
-    // - Read X-Firebase-AppCheck header
-    // - Production: verify token via AppCheckService
-    // - Development: bypass (mock mode)
-    // - Reject with 403 on failure
+    // Development mode: bypass App Check
+    if (this.isDev) return true;
+
+    const request = context.switchToHttp().getRequest();
+    const token = request.headers['x-firebase-appcheck'] as string;
+
+    const isValid = await this.appCheckService.verify(token);
+    if (!isValid) {
+      throw new ForbiddenException('App Check verification failed');
+    }
 
     return true;
   }

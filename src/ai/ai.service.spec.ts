@@ -1,14 +1,36 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { AiService } from './ai.service.js';
 
 describe('AiService', () => {
   let service: AiService;
 
-  beforeEach(() => {
-    service = new AiService();
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AiService,
+        {
+          provide: ConfigService,
+          useValue: { get: jest.fn().mockReturnValue(undefined) },
+        },
+      ],
+    }).compile();
+
+    service = module.get<AiService>(AiService);
+    service.onModuleInit(); // No API key → mock mode
   });
 
   describe('generateCompletion', () => {
-    it('should return weather-related response for weather questions', async () => {
+    it('should return fallback response when Gemini not initialized', async () => {
+      const result = await service.generateCompletion([
+        { role: 'user', content: 'Hello' },
+      ]);
+
+      expect(result.content).toBeTruthy();
+      expect(result.toolCall).toBeUndefined();
+    });
+
+    it('should detect weather tool call', async () => {
       const result = await service.generateCompletion([
         { role: 'user', content: 'What is the weather in Istanbul?' },
       ]);
@@ -19,22 +41,12 @@ describe('AiService', () => {
       expect(result.toolCall!.params.city.toLowerCase()).toBe('istanbul');
     });
 
-    it('should return generic response for other messages', async () => {
+    it('should return help response for help messages', async () => {
       const result = await service.generateCompletion([
-        { role: 'user', content: 'Hello there' },
+        { role: 'user', content: 'Can you help me?' },
       ]);
 
-      expect(result.content).toBeTruthy();
-      expect(result.toolCall).toBeUndefined();
-    });
-
-    it('should detect tool calls from message content', async () => {
-      const result = await service.generateCompletion([
-        { role: 'user', content: 'Tell me the weather in London' },
-      ]);
-
-      expect(result.toolCall).toBeDefined();
-      expect(result.toolCall!.params.city.toLowerCase()).toBe('london');
+      expect(result.content).toContain('help');
     });
   });
 

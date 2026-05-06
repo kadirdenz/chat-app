@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "STREAMING_ENABLED": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Controls SSE streaming vs JSON response on completion endpoint",
+      "valueType": "BOOLEAN"
+    },
+    "PAGINATION_LIMIT": {
+      "defaultValue": {
+        "value": "20"
+      },
+      "description": "Max items returned in chat list (range: 10-100)",
+      "valueType": "NUMBER"
+    },
+    "AI_TOOLS_ENABLED": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Controls whether AI can use mocked tools in completion",
+      "valueType": "BOOLEAN"
+    },
+    "CHAT_HISTORY_ENABLED": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Full message history vs last 10 messages",
+      "valueType": "BOOLEAN"
+    },
+    "RATE_LIMIT_PER_MINUTE": {
+      "defaultValue": {
+        "value": "60"
+      },
+      "description": "Max requests per minute on completion endpoint",
+      "valueType": "NUMBER"
+    }
+  }
+}

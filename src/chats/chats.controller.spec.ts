@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { ChatsController } from './chats.controller.js';
 import { ChatsService } from './chats.service.js';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service.js';
 
 describe('ChatsController', () => {
   let controller: ChatsController;
@@ -14,8 +16,12 @@ describe('ChatsController', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }])],
       controllers: [ChatsController],
-      providers: [{ provide: ChatsService, useValue: chatsService }],
+      providers: [
+        { provide: ChatsService, useValue: chatsService },
+        { provide: FeatureFlagsService, useValue: { getFlag: jest.fn().mockReturnValue(60) } },
+      ],
     }).compile();
 
     controller = module.get<ChatsController>(ChatsController);

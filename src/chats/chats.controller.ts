@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Param, Query, Body, Res } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, Body, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { FeatureThrottlerGuard } from '../common/guards/feature-throttler.guard.js';
 import { ChatsService } from './chats.service.js';
 import { ChatListQueryDto } from './dto/chat-list-query.dto.js';
 import { ChatHistoryQueryDto } from './dto/chat-history-query.dto.js';
@@ -29,6 +30,7 @@ export class ChatsController {
   }
 
   @Post(':chatId/completion')
+  @UseGuards(FeatureThrottlerGuard)
   completion(
     @CurrentUser() user: RequestUser,
     @Param('chatId') chatId: string,

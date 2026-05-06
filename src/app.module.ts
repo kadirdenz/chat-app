@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { FirebaseModule } from './firebase/firebase.module.js';
+import { FeatureFlagsModule } from './feature-flags/feature-flags.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ChatsModule } from './chats/chats.module.js';
 import { ClientTypeMiddleware } from './common/middleware/client-type.middleware.js';
@@ -14,6 +15,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     FirebaseModule,
+    FeatureFlagsModule,
     AuthModule,
     ChatsModule,
   ],

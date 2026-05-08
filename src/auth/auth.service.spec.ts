@@ -1,22 +1,22 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service.js';
-import { UsersRepository } from '../users/users.repository.js';
+import { UsersService } from '../users/users.service.js';
 
 describe('AuthService', () => {
   let service: AuthService;
-  let usersRepository: { findByEmail: jest.Mock };
+  let usersService: { findByEmail: jest.Mock };
   let jwtService: { sign: jest.Mock };
 
   beforeEach(async () => {
-    usersRepository = { findByEmail: jest.fn() };
+    usersService = { findByEmail: jest.fn() };
     jwtService = { sign: jest.fn().mockReturnValue('mock-jwt-token') };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
-        { provide: UsersRepository, useValue: usersRepository },
+        { provide: UsersService, useValue: usersService },
         { provide: JwtService, useValue: jwtService },
       ],
     }).compile();
@@ -32,11 +32,11 @@ describe('AuthService', () => {
         name: 'Free User',
         tier: 'FREE',
       };
-      usersRepository.findByEmail.mockResolvedValue(mockUser);
+      usersService.findByEmail.mockResolvedValue(mockUser);
 
       const result = await service.login('free@test.com');
 
-      expect(usersRepository.findByEmail).toHaveBeenCalledWith('free@test.com');
+      expect(usersService.findByEmail).toHaveBeenCalledWith('free@test.com');
       expect(jwtService.sign).toHaveBeenCalledWith({
         sub: 'user-123',
         email: 'free@test.com',
@@ -49,7 +49,7 @@ describe('AuthService', () => {
     });
 
     it('should throw UnauthorizedException when user not found', async () => {
-      usersRepository.findByEmail.mockResolvedValue(null);
+      usersService.findByEmail.mockRejectedValue(new NotFoundException('User not found'));
 
       await expect(service.login('nonexistent@test.com')).rejects.toThrow(
         UnauthorizedException,

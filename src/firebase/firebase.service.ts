@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { AppConfigService } from '../config/app-config.service.js';
 import * as admin from 'firebase-admin';
 
 @Injectable()
@@ -7,18 +7,13 @@ export class FirebaseService implements OnModuleInit {
   private app: admin.app.App | null = null;
   private readonly logger = new Logger(FirebaseService.name);
 
-  constructor(private configService: ConfigService) {}
+  constructor(private config: AppConfigService) {}
 
   onModuleInit() {
-    const projectId = this.configService.get<string>('FIREBASE_PROJECT_ID');
-    const serviceAccountPath = this.configService.get<string>(
-      'FIREBASE_SERVICE_ACCOUNT_PATH',
-    );
+    const { projectId, serviceAccountPath } = this.config.firebase;
 
     if (!projectId) {
-      this.logger.warn(
-        'FIREBASE_PROJECT_ID not set — Firebase disabled, using ENV fallbacks',
-      );
+      this.logger.warn('FIREBASE_PROJECT_ID not set — Firebase disabled, using ENV fallbacks');
       return;
     }
 

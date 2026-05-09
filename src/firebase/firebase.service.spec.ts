@@ -1,20 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
 import { FirebaseService } from './firebase.service.js';
+import { AppConfigService } from '../config/app-config.service.js';
+import type { AppConfig } from '../config/app-config.types.js';
 
 describe('FirebaseService', () => {
   let service: FirebaseService;
-  let configService: { get: jest.Mock };
 
   beforeEach(async () => {
-    configService = {
-      get: jest.fn().mockReturnValue(undefined),
+    const mockConfig: Pick<AppConfig, 'firebase'> = {
+      firebase: { projectId: '', serviceAccountPath: '' },
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FirebaseService,
-        { provide: ConfigService, useValue: configService },
+        { provide: AppConfigService, useValue: mockConfig },
       ],
     }).compile();
 
@@ -25,9 +25,7 @@ describe('FirebaseService', () => {
     expect(service).toBeDefined();
   });
 
-  it('should not initialize when FIREBASE_PROJECT_ID is missing', () => {
-    configService.get.mockReturnValue(undefined);
-
+  it('should not initialize when projectId is empty', () => {
     service.onModuleInit();
 
     expect(service.isInitialized()).toBe(false);

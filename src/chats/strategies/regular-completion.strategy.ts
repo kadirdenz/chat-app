@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import type { CompletionStrategy, CompletionResult } from './completion-strategy.interface.js';
 import { AiService } from '../../ai/ai.service.js';
 import { ToolsService } from '../../ai/tools/tools.service.js';
-import { FeatureFlagsService } from '../../feature-flags/feature-flags.service.js';
+import { AppConfigService } from '../../config/app-config.service.js';
 import { ChatsRepository } from '../chats.repository.js';
 import { MessageRole } from '@prisma/client';
 
@@ -12,7 +12,7 @@ export class RegularCompletionStrategy implements CompletionStrategy {
   constructor(
     private aiService: AiService,
     private toolsService: ToolsService,
-    private featureFlags: FeatureFlagsService,
+    private config: AppConfigService,
     private chatsRepository: ChatsRepository,
   ) {}
 
@@ -21,12 +21,11 @@ export class RegularCompletionStrategy implements CompletionStrategy {
     messages: Array<{ role: string; content: string }>,
     _res: Response,
   ): Promise<CompletionResult> {
-    const toolsEnabled = this.featureFlags.getFlag<boolean>('AI_TOOLS_ENABLED');
     const toolExecutions: Array<{ tool: string; params: any; result: any }> = [];
 
     const completion = await this.aiService.generateCompletion(messages);
 
-    if (completion.toolCall && toolsEnabled) {
+    if (completion.toolCall && this.config.featureFlags.aiToolsEnabled) {
       const result = await this.toolsService.executeTool(
         completion.toolCall.tool,
         completion.toolCall.params,

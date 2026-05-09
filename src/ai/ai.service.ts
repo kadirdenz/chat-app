@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { AppConfigService } from '../config/app-config.service.js';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { CircuitBreaker } from './circuit-breaker.js';
 
@@ -22,16 +22,16 @@ export class AiService implements OnModuleInit {
   private model: any = null;
   private circuitBreaker: CircuitBreaker;
 
-  constructor(private configService: ConfigService) {
+  constructor(private config: AppConfigService) {
     this.circuitBreaker = new CircuitBreaker({
       failureThreshold: 3,
-      recoveryTimeout: 30_000, // 30 seconds
+      recoveryTimeout: 30_000,
       name: 'GeminiAI',
     });
   }
 
   onModuleInit() {
-    const apiKey = this.configService.get<string>('GEMINI_API_KEY');
+    const apiKey = this.config.ai.geminiApiKey;
     if (!apiKey) {
       this.logger.warn('GEMINI_API_KEY not set — using mock responses');
       return;
@@ -81,14 +81,12 @@ export class AiService implements OnModuleInit {
       parts: [{ text: m.content }],
     }));
 
-    // Gemini requires: first message must be 'user', no consecutive same roles
     const filtered: typeof history = [];
     for (const msg of history) {
       if (filtered.length === 0 && msg.role !== 'user') continue;
       if (filtered.length > 0 && filtered[filtered.length - 1].role === msg.role) continue;
       filtered.push(msg);
     }
-    // Must end with 'model' role if not empty (next message will be 'user')
     if (filtered.length > 0 && filtered[filtered.length - 1].role === 'user') {
       filtered.pop();
     }
@@ -114,7 +112,6 @@ export class AiService implements OnModuleInit {
   ): AsyncGenerator<{ type: string; content: string }> {
     try {
       const history = this.toGeminiHistory(messages);
-
       const lastMessage = messages[messages.length - 1];
       const chat = this.model.startChat({ history });
       const result = await chat.sendMessageStream(lastMessage.content);
@@ -127,7 +124,6 @@ export class AiService implements OnModuleInit {
       }
     } catch (error) {
       this.logger.error(`Gemini stream failed: ${(error as Error).message}`);
-      // Fallback to mock
       yield* this.streamFallback(messages[messages.length - 1]?.content ?? '');
     }
   }

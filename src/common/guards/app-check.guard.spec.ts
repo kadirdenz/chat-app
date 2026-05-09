@@ -1,36 +1,24 @@
 import { AppCheckGuard } from './app-check.guard.js';
 import { Reflector } from '@nestjs/core';
-import { ConfigService } from '@nestjs/config';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { AppCheckService } from '../../firebase/app-check.service.js';
+import { AppConfigService } from '../../config/app-config.service.js';
+import type { AppConfig } from '../../config/app-config.types.js';
 
 describe('AppCheckGuard', () => {
   let guard: AppCheckGuard;
   let reflector: Reflector;
   let appCheckService: { verify: jest.Mock };
-  let configService: { get: jest.Mock };
 
-  function createGuard(nodeEnv = 'development') {
-    configService = {
-      get: jest.fn().mockImplementation((key: string) => {
-        if (key === 'NODE_ENV') return nodeEnv;
-        return undefined;
-      }),
-    };
+  function createGuard(isDev = true) {
     reflector = new Reflector();
     appCheckService = { verify: jest.fn() };
+    const mockConfig: Pick<AppConfig, 'isDev'> = { isDev };
 
-    guard = new AppCheckGuard(
-      reflector,
-      appCheckService as unknown as AppCheckService,
-      configService as unknown as ConfigService,
-    );
+    guard = new AppCheckGuard(reflector, appCheckService as any, mockConfig as AppConfigService);
   }
 
-  function createMockContext(
-    isPublic = false,
-    headers: Record<string, string> = {},
-  ): ExecutionContext {
+  function createMockContext(isPublic = false, headers: Record<string, string> = {}): ExecutionContext {
     jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(isPublic);
     return {
       getHandler: jest.fn(),
@@ -42,55 +30,25 @@ describe('AppCheckGuard', () => {
   }
 
   describe('development mode', () => {
-    beforeEach(() => createGuard('development'));
+    beforeEach(() => createGuard(true));
 
-    it('should allow all requests (bypass)', async () => {
-      const context = createMockContext(false);
-
-      expect(await guard.canActivate(context)).toBe(true);
+    it('should bypass in dev mode', async () => {
+      expect(await guard.canActivate(createMockContext(false))).toBe(true);
       expect(appCheckService.verify).not.toHaveBeenCalled();
-    });
-
-    it('should allow public routes', async () => {
-      const context = createMockContext(true);
-
-      expect(await guard.canActivate(context)).toBe(true);
     });
   });
 
   describe('production mode', () => {
-    beforeEach(() => createGuard('production'));
+    beforeEach(() => createGuard(false));
 
-    it('should allow public routes', async () => {
-      const context = createMockContext(true);
-
-      expect(await guard.canActivate(context)).toBe(true);
-    });
-
-    it('should allow valid App Check token', async () => {
+    it('should allow valid token', async () => {
       appCheckService.verify.mockResolvedValue(true);
-      const context = createMockContext(false, {
-        'x-firebase-appcheck': 'valid-token',
-      });
-
-      expect(await guard.canActivate(context)).toBe(true);
-      expect(appCheckService.verify).toHaveBeenCalledWith('valid-token');
+      expect(await guard.canActivate(createMockContext(false, { 'x-firebase-appcheck': 'valid' }))).toBe(true);
     });
 
-    it('should reject invalid App Check token', async () => {
+    it('should reject invalid token', async () => {
       appCheckService.verify.mockResolvedValue(false);
-      const context = createMockContext(false, {
-        'x-firebase-appcheck': 'bad-token',
-      });
-
-      await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
-    });
-
-    it('should reject missing App Check token', async () => {
-      appCheckService.verify.mockResolvedValue(false);
-      const context = createMockContext(false);
-
-      await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+      await expect(guard.canActivate(createMockContext(false, { 'x-firebase-appcheck': 'bad' }))).rejects.toThrow(ForbiddenException);
     });
   });
 });

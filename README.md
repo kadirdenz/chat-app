@@ -9,46 +9,93 @@ AI-powered chat system backend built with NestJS, TypeScript, Prisma, and Fireba
 - **Database:** PostgreSQL + Prisma ORM
 - **Auth:** JWT (simplified)
 - **Security:** Firebase App Check
-- **Feature Flags:** Firebase Remote Config
+- **Feature Flags:** Firebase Remote Config (with ENV fallback)
+- **AI:** Google Gemini 2.0 Flash (with mock fallback)
 - **Streaming:** Server-Sent Events (SSE)
 
 ## Prerequisites
 
-- Node.js 20+
 - Docker & Docker Compose
-- Firebase project with Remote Config enabled
 
-## Quick Start
+That's it. No Node.js installation required — everything runs in containers.
+
+## Getting Started
+
+### 1. Clone the repo
 
 ```bash
-# 1. Clone and install
 git clone https://github.com/kadirdeniz/chat-app.git
 cd chat-app
-npm install
-
-# 2. Configure environment
-cp .env.example .env
-# Edit .env with your Firebase project ID
-
-# 3. Place Firebase service account key
-# Download from Firebase Console > Project Settings > Service Accounts
-# Save as firebase-service-account.json in project root
-
-# 4. Start everything with Docker
-docker compose up -d --build
-# This will: start PostgreSQL → run migrations → seed data → start app
-
-# 5. App is running at http://localhost:3000
 ```
 
-### Without Docker
+### 2. Create your .env file
 
 ```bash
-# Start PostgreSQL separately, then:
-npx prisma migrate dev
-npx prisma db seed
-npm run start:dev
+cp .env.example .env
 ```
+
+The app **works out of the box** with the default `.env.example` values. All features are functional using ENV-based feature flags and mock AI responses.
+
+To unlock the full feature set, configure the optional integrations below in your `.env`:
+
+#### Optional: Gemini AI (real AI responses instead of mock)
+
+1. Go to [Google AI Studio](https://aistudio.google.com/apikey)
+2. Click "Create API Key" (free, no credit card)
+3. Add to `.env`:
+   ```
+   GEMINI_API_KEY=your-key-here
+   ```
+
+#### Optional: Firebase Remote Config (runtime feature flag management)
+
+1. Create a project at [Firebase Console](https://console.firebase.google.com/)
+2. Go to **Remote Config** → click "upload template" → drag `firebase-remote-config-template.json` from the project root (this sets up all 5 feature flags instantly)
+3. Go to **Project Settings** → **Service Accounts** → **Generate new private key**
+4. Save the downloaded JSON file to the project root
+5. Add to `.env`:
+   ```
+   FIREBASE_PROJECT_ID=your-project-id
+   FIREBASE_SERVICE_ACCOUNT_PATH=./your-downloaded-file.json
+   ```
+
+Without Firebase, feature flags are read from the ENV values in `.env` — fully functional, just not changeable at runtime.
+
+### 3. Start everything
+
+```bash
+docker compose up -d --build
+```
+
+This will:
+1. Start PostgreSQL (with health check)
+2. Run database migrations and seed test data (3 users, 9 chats, 90 messages)
+3. Start the NestJS app at **http://localhost:3000**
+
+### 4. Test with Postman
+
+Import `docs/chat-app.postman_collection.json` into Postman.
+
+The collection is pre-configured with seed user credentials and auto-sets tokens and chat IDs. Just run the requests in order:
+
+1. **Login** (pick any tier: Free, Startup, or Enterprise) → token auto-saved
+2. **List Chats** → chatId auto-saved from first result
+3. **Chat History** → returns messages for that chat
+4. **Completion** → sends a message and gets an AI response (SSE stream)
+
+#### Seed Users
+
+| Email | Tier |
+| ----- | ---- |
+| free@test.com | FREE |
+| startup@test.com | STARTUP |
+| enterprise@test.com | ENTERPRISE |
+
+### 5. Verify feature flags
+
+Change a flag in `.env` and restart, or if Firebase is configured, change it in Firebase Console — takes effect within 60 seconds, no restart needed.
+
+Try setting `STREAMING_ENABLED=false` in `.env` → restart → completion endpoint returns JSON instead of SSE stream.
 
 ## API Endpoints
 
@@ -59,35 +106,7 @@ npm run start:dev
 | GET | `/api/chats/:chatId/history` | Yes | Message history for a chat |
 | POST | `/api/chats/:chatId/completion` | Yes | AI completion (SSE or JSON) |
 
-### Usage
-
-```bash
-# Login (seed users: free@test.com, startup@test.com, enterprise@test.com)
-TOKEN=$(curl -s http://localhost:3000/api/auth/login \
-  -X POST -H "Content-Type: application/json" \
-  -d '{"email":"free@test.com","name":"Free User"}' \
-  | jq -r '.accessToken')
-
-# List chats
-curl http://localhost:3000/api/chats \
-  -H "Authorization: Bearer $TOKEN"
-
-# Chat history
-curl http://localhost:3000/api/chats/{chatId}/history \
-  -H "Authorization: Bearer $TOKEN"
-
-# Completion (streaming)
-curl http://localhost:3000/api/chats/{chatId}/completion \
-  -X POST -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"message":"What is the weather in Istanbul?"}'
-```
-
-A Postman collection is available at `docs/chat-app.postman_collection.json`.
-
 ## Feature Flags
-
-Feature flags are managed via Firebase Remote Config with ENV fallback:
 
 | Flag | Type | Default | Effect |
 | ---- | ---- | ------- | ------ |
@@ -97,17 +116,13 @@ Feature flags are managed via Firebase Remote Config with ENV fallback:
 | CHAT_HISTORY_ENABLED | boolean | true | Full history vs last 10 messages |
 | RATE_LIMIT_PER_MINUTE | number | 60 | Rate limit on completion endpoint |
 
-Flags resolve in order: **Firebase Remote Config → ENV variable → hardcoded default**.
-
-Change a flag in Firebase Console → takes effect within 60 seconds, no restart needed.
-
-A Remote Config template is available at `firebase-remote-config-template.json` for quick setup.
+Resolution order: **Firebase Remote Config → ENV variable → hardcoded default**
 
 ## Architecture
 
 ### Request Flow
 
-```
+```text
 Request → ClientTypeMiddleware → AppCheckGuard → JwtAuthGuard
         → LoggingInterceptor → ValidationPipe → Route Handler
         → LoggingInterceptor (response) → GlobalExceptionFilter (on error)
@@ -118,12 +133,12 @@ Request → ClientTypeMiddleware → AppCheckGuard → JwtAuthGuard
 - **Dependency Injection** — NestJS built-in IoC container
 - **Service Pattern** — Business logic in services, controllers handle HTTP only
 - **Repository Pattern** — Database access abstracted behind repository classes
-- **Singleton Pattern** — PrismaService, FirebaseService, FeatureFlagsService as @Global modules
+- **Singleton Pattern** — PrismaService, FirebaseService, AppConfigService as @Global modules
 - **Strategy Pattern** — StreamingCompletionStrategy vs RegularCompletionStrategy, selected at runtime by STREAMING_ENABLED flag
 
 ### Database Schema
 
-```
+```text
 User (1) ──► (N) Chat (1) ──► (N) Message
 
 User:    id, email, name, tier (FREE/STARTUP/ENTERPRISE)
@@ -133,28 +148,18 @@ Message: id, chatId, role (user/assistant), content, metadata
 
 ### Project Structure
 
-```
+```text
 src/
 ├── common/          Decorators, guards, interceptors, middleware, filters
-├── config/          Environment configuration
+├── config/          Typed configuration (AppConfigService)
 ├── prisma/          Database connection (singleton)
 ├── firebase/        Firebase Admin SDK, App Check service
 ├── feature-flags/   Remote Config integration with fallback chain
 ├── auth/            JWT authentication, login endpoint
-├── users/           User repository
+├── users/           User service and repository
 ├── chats/           Chat endpoints, service, repository, strategies
-└── ai/              Mock AI service, tool registry
+└── ai/              Gemini AI with circuit breaker, tool registry
 ```
-
-## Seed Users
-
-| Email | Tier | Purpose |
-| ----- | ---- | ------- |
-| free@test.com | FREE | Restricted features |
-| startup@test.com | STARTUP | Mid-tier features |
-| enterprise@test.com | ENTERPRISE | Full feature set |
-
-Each user has 3 chats with 10 messages each.
 
 ## Scripts
 
@@ -162,7 +167,7 @@ Each user has 3 chats with 10 messages each.
 npm run start:dev    # Development with hot reload
 npm run build        # Compile TypeScript
 npm run start:prod   # Run production build
-npm test             # Run unit tests (88 tests)
+npm test             # Run unit tests
 npm run lint         # ESLint
 npx prisma studio    # Visual database browser
 ```

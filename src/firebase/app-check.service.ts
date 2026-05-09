@@ -1,23 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { AppConfigService } from '../config/app-config.service.js';
 import { FirebaseService } from './firebase.service.js';
 
 @Injectable()
 export class AppCheckService {
   private readonly logger = new Logger(AppCheckService.name);
-  private readonly debugToken: string | undefined;
+  private readonly debugToken: string;
 
   constructor(
     private firebaseService: FirebaseService,
-    private configService: ConfigService,
+    private config: AppConfigService,
   ) {
-    this.debugToken = this.configService.get<string>('APP_CHECK_DEBUG_TOKEN');
+    this.debugToken = this.config.appCheck.debugToken;
   }
 
   async verify(token: string): Promise<boolean> {
     if (!token) return false;
 
-    // Debug token support (for Postman / testing)
     if (this.debugToken && token === this.debugToken) {
       this.logger.debug('App Check passed via debug token');
       return true;

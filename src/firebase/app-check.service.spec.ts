@@ -1,27 +1,24 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
 import { AppCheckService } from './app-check.service.js';
 import { FirebaseService } from './firebase.service.js';
+import { AppConfigService } from '../config/app-config.service.js';
+import type { AppConfig } from '../config/app-config.types.js';
 
 describe('AppCheckService', () => {
   let service: AppCheckService;
   let firebaseService: { getApp: jest.Mock };
-  let configService: { get: jest.Mock };
 
   beforeEach(async () => {
     firebaseService = { getApp: jest.fn().mockReturnValue(null) };
-    configService = {
-      get: jest.fn().mockImplementation((key: string) => {
-        if (key === 'APP_CHECK_DEBUG_TOKEN') return 'test-debug-token';
-        return undefined;
-      }),
+    const mockConfig: Pick<AppConfig, 'appCheck'> = {
+      appCheck: { debugToken: 'test-debug-token' },
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AppCheckService,
         { provide: FirebaseService, useValue: firebaseService },
-        { provide: ConfigService, useValue: configService },
+        { provide: AppConfigService, useValue: mockConfig },
       ],
     }).compile();
 
@@ -36,15 +33,7 @@ describe('AppCheckService', () => {
     expect(await service.verify('test-debug-token')).toBe(true);
   });
 
-  it('should return false for invalid debug token', async () => {
-    // Firebase not initialized, wrong token — but Firebase is null so it passes
-    // This tests the fallback: Firebase not init → return true
-    expect(await service.verify('wrong-token')).toBe(true);
-  });
-
   it('should return true when Firebase is not initialized', async () => {
-    firebaseService.getApp.mockReturnValue(null);
-
     expect(await service.verify('any-token')).toBe(true);
   });
 
@@ -54,12 +43,12 @@ describe('AppCheckService', () => {
       appCheck: () => ({ verifyToken: mockVerifyToken }),
     });
 
-    expect(await service.verify('real-firebase-token')).toBe(true);
-    expect(mockVerifyToken).toHaveBeenCalledWith('real-firebase-token');
+    expect(await service.verify('real-token')).toBe(true);
+    expect(mockVerifyToken).toHaveBeenCalledWith('real-token');
   });
 
   it('should return false when Firebase verification fails', async () => {
-    const mockVerifyToken = jest.fn().mockRejectedValue(new Error('Invalid token'));
+    const mockVerifyToken = jest.fn().mockRejectedValue(new Error('Invalid'));
     firebaseService.getApp.mockReturnValue({
       appCheck: () => ({ verifyToken: mockVerifyToken }),
     });

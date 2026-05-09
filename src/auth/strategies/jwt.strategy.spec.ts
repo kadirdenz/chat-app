@@ -1,11 +1,15 @@
 import { JwtStrategy } from './jwt.strategy.js';
+import { AppConfigService } from '../../config/app-config.service.js';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
 
   beforeEach(() => {
-    process.env.JWT_SECRET = 'test-secret';
-    strategy = new JwtStrategy();
+    const mockConfig = {
+      jwt: { secret: 'test-secret', expiresIn: '24h' },
+    } as AppConfigService;
+
+    strategy = new JwtStrategy(mockConfig);
   });
 
   describe('validate', () => {
